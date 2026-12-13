@@ -1,0 +1,89 @@
+name: Build rule-sets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "domi.toml"
+      - ".github/workflows/build.yaml"
+  schedule:
+    - cron: "6 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: rule-set-publish
+  cancel-in-progress: false
+
+env:
+  DOMI_CLI_VERSION: "0.2.0"
+  SING_BOX_VERSION: "1.14.9"
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/CAB233/domi-cli/releases/download/v${DOMI_CLI_VERSION}/domi-cli-x86_64-unknown-linux-gnu" -o domi-cli
+          sudo install -Dvm755 domi-cli -t /usr/local/bin/
+          rm -f domi-cli
+          curl -fsSL https://sing-box.app/install.sh | sh -s -- --version "${SING_BOX_VERSION}"
+          domi-cli --version
+          sing-box version
+
+      - name: Build and compile rule-sets
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+          domi-cli --config domi.toml
+          shopt -s nullglob
+          files=(dist/*.json)
+          if (( ${#files[@]} == 0 )); then
+            echo "No JSON rule-sets generated in dist/" >&2
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            srs="${file%.json}.srs"
+            sing-box rule-set compile -o "$srs" "$file"
+            test -s "$file"
+            test -s "$srs"
+          done
+          ls -lh dist/
+
+      - name: Publish to rule-set branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init published
+          cd published
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          if git ls-remote --exit-code origin refs/heads/rule-set >/dev/null 2>&1; then
+            git fetch --depth=1 origin rule-set
+            git checkout -B rule-set FETCH_HEAD
+          else
+            git checkout --orphan rule-set
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a ../dist/. .
+          git add --all
+          if ! git diff --quiet --staged; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update rule-sets"
+            git push origin rule-set
+          else
+            echo "No changes to publish"
+          fi

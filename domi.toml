@@ -1,0 +1,18 @@
+[__config__]
+url = "https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat"
+input = "dlc.dat"
+version = 2
+
+["base-!cn"]
+bases = ["geolocation-!cn"]
+attr_filters = ["lacks:cn", "lacks:ads"]
+internal = true
+
+["geosite-geolocation-!cn"]
+depends = ["base-!cn"]
+bases = ["google", "microsoft"]
+output = "dist/geosite-geolocation-!cn.json"
+
+["geosite-private"]
+bases = ["private"]
+output = "dist/geosite-private.json"
