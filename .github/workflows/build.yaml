@@ -7,7 +7,7 @@ on:
       - "domi.toml"
       - ".github/workflows/build.yaml"
   schedule:
-    - cron: "6 6 * * 1"
+    - cron: "6 6 * * *"
   workflow_dispatch:
 
 concurrency:
