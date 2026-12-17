@@ -20,3 +20,4 @@ output = "dist/geosite-private.json"
 ["geosite-geolocation-cn"]
 bases = ["geolocation-cn"]
 attr_filters = ["lacks:!cn", "lacks:ads"]
+output = "dist/geosite-geolocation-cn.json"
